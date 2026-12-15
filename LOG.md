@@ -68,7 +68,7 @@ attempts named. Verified with three consecutive full runs: 5/5 passing each time
 
 ### 4. CI red on the first three pushes
 
-**Symptom.** GitHub Actions failed on runs #1, #2 and #3. Locally the same code
+**Symptom.** GitHub Actions failed on runs #1, #2, #3 and #4. Locally the same code
 passed. The job log showed:
 
 ```
@@ -81,8 +81,9 @@ Failed AddingTwoProducts_ShowsBothInTheCart [22 s]
 The local pass was luck, not a difference in environment: the click failure is
 intermittent, and the runner is simply slower, so it hit the timeout.
 
-**Resolution.** The `AddToCart` fix in issue 3, plus the single-add cart test. The
-run after the fix is the first one expected to be green.
+**Resolution.** The `AddToCart` fix in issue 3, plus the single-add cart test. Run
+#5, on commit 3d4f436, came back green: five tests, all passing, on the GitHub
+runner.
 
 ### Run history
 
@@ -91,7 +92,8 @@ run after the fix is the first one expected to be green.
 | #1 | 9d39548 | red | `AddToCart` timeout: click dropped by the app |
 | #2 | 3354ad0 | red | same |
 | #3 | ebed042 | red | same |
-| #4 | after the `AddToCart` fix | green | - |
+| #4 | 92e5b96 | red | `AddToCart` retry loop: the app dropped the click, three retries did not help |
+| #5 | 3d4f436 | green | - |
 
 ## Things I would do differently next time
 
