@@ -1,0 +1,31 @@
+using OpenQA.Selenium;
+
+namespace SauceDemo.Tests.Pages;
+
+public sealed class CartPage : BasePage
+{
+    private static readonly By CartItems = By.CssSelector(".cart_item");
+    private static readonly By CartItemNames = By.CssSelector(".inventory_item_name");
+    private static readonly By CheckoutButton = By.Id("checkout");
+    private static readonly By ContinueShoppingButton = By.Id("continue-shopping");
+
+    public CartPage(IWebDriver driver) : base(driver)
+    {
+    }
+
+    public IReadOnlyList<string> ItemNames => TextsOf(CartItemNames);
+
+    public int ItemCount => Driver.FindElements(CartItems).Count;
+
+    public CheckoutStepOnePage Checkout()
+    {
+        ClickAndWaitForNavigation(CheckoutButton, "checkout-step-one.html");
+        return new CheckoutStepOnePage(Driver);
+    }
+
+    public InventoryPage ContinueShopping()
+    {
+        ClickAndWaitForNavigation(ContinueShoppingButton, "inventory.html");
+        return new InventoryPage(Driver);
+    }
+}
