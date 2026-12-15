@@ -163,6 +163,75 @@ The budget: `WAIT_TIMEOUT_SECONDS`, default 10, read from `TestConfig`. Per-atte
 timeouts inside the retry helpers are capped at 3 seconds so three attempts still fit
 inside a sensible total.
 
+
+## Where to add things
+
+### A new test
+
+Add a method to a spec class in `tests/SauceDemo.Tests/Tests/`:
+
+```csharp
+[Test]
+public void AddingTwoProducts_ShowsBothInTheCart()
+{
+    var inventory = LoginPage
+        .EnterUsername(Users.Standard)
+        .EnterPassword(Users.Password)
+        .Submit()
+        .AddToCart("Sauce Labs Backpack");
+
+    Assert.That(inventory.CartItemCount, Is.EqualTo(1));
+}
+```
+
+Inherit from `BaseTest` and the browser, the login page and the screenshot-on-failure
+are already handled. If the test needs a screen that does not exist yet, see below.
+
+### A new page
+
+1. Add `tests/SauceDemo.Tests/Pages/MyPage.cs`, extending `BasePage`, with its selectors
+   as `private static readonly By` fields and its actions as methods that return the
+   next page object:
+
+```csharp
+public sealed class MyPage : BasePage
+{
+    private static readonly By Heading = By.CssSelector(".title");
+
+    public MyPage(IWebDriver driver) : base(driver) { }
+
+    public string Title => TextOf(Heading);
+
+    public InventoryPage Back() => new InventoryPage(Driver);
+}
+```
+
+2. Add one method to the page that leads to it, returning `MyPage`:
+
+```csharp
+public MyPage OpenMyPage()
+{
+    ClickAndWaitForNavigation(MyPageLink, "my-page.html");
+    return new MyPage(Driver);
+}
+```
+
+Nothing else changes: `BaseTest` does not need to know about it, and no test imports a
+selector.
+
+### A new config value
+
+One line in `tests/SauceDemo.Tests/Config/TestConfig.cs`:
+
+```csharp
+public static int RetryCount =>
+    int.TryParse(Environment.GetEnvironmentVariable("RETRY_COUNT"), out var count) ? count : 0;
+```
+
+Use it as `TestConfig.RetryCount`. Nothing else in the project reads
+`Environment.GetEnvironmentVariable` directly, and that is the rule that keeps the
+config seam honest.
+
 ## One test, end to end, from the driver factory to the assertion
 
 `CheckoutTests.StandardUser_CanCompleteACheckout`, with nothing skipped:
