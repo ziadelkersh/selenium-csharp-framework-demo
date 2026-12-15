@@ -24,6 +24,7 @@ selenium-csharp-framework-demo/
 └── NOTES.md   (this file)
 ```
 
+
 ### `tests/SauceDemo.Tests/Tests/`
 
 The tests. One file per area: `LoginTests`, `CartTests`, `SortingTests`,
@@ -90,25 +91,116 @@ The accounts Sauce Demo publishes on its own login page (`standard_user`,
 `locked_out_user`, password `secret_sauce`). Public demo credentials. No real
 credentials anywhere in this repo.
 
-## One test, end to end
+### What each layer owns, and why
 
-`CheckoutTests.StandardUser_CanCompleteACheckout`:
+The dependency direction only goes one way, and that is the whole architecture:
 
-1. `SetUp` builds a browser and opens the login page.
-2. `EnterUsername("standard_user")`, `EnterPassword(...)`, `Submit()` — `Submit`
-   clicks Sign in, waits for the URL to reach `inventory.html`, and hands back an
+```
+Tests  ->  Pages  ->  BasePage  ->  WebDriver
+                    Drivers (creates the WebDriver)
+Config (read by everyone, depends on nothing)
+```
+
+| Class | Owns | Does not own | Why the line is there |
+| --- | --- | --- | --- |
+| `Tests/*Tests.cs` | What to check, and in what order | Any selector, any wait, any browser setup | A test should read as a user journey. If a test mentions a CSS selector, the selector is in the wrong place. |
+| `Tests/BaseTest.cs` | The start and end of every test | Page-specific knowledge | One browser per test, a clean implicit wait, the login page open, a screenshot on failure. Written once, inherited five times. |
+| `Pages/*Page.cs` | The selectors of one screen, and the actions a user can take there | Assertions, navigation decisions | When the app changes, exactly one file changes. |
+| `Pages/BasePage.cs` | Waiting, clicking, typing, reading text | Anything about a specific screen | The timing logic lives in one place, so five page classes cannot invent five different ideas of "wait". |
+| `Drivers/DriverFactory.cs` | Creating the browser | What happens in it | Browser choice and headless mode are configuration, not test logic. |
+| `Config/TestConfig.cs` | The values a run needs | Any behaviour | One place to look when a setting is wrong, with defaults so nothing has to be set up to run. |
+| `TestData/Users.cs` | The demo accounts | Nothing else | Test data is data. It is also the only file with credentials in it, which makes it easy to audit. |
+
+The rule I use to decide where something goes: **if it would change when the page
+changes, it is a page concern; if it would change when the test's intent changes, it is
+a test concern.**
+
+### What each page class exposes
+
+Every page method either returns `this`-equivalent behaviour through a chain or the
+next page object:
+
+| Class | Methods | Returns |
+| --- | --- | --- |
+| `LoginPage` | `Open()`, `EnterUsername()`, `EnterPassword()` | `LoginPage` (still on the same screen) |
+| `LoginPage` | `Submit()` | `InventoryPage` (a valid login navigates) |
+| `LoginPage` | `SubmitExpectingFailure()` | `LoginPage` (a rejected login stays put) |
+| `LoginPage` | `ErrorMessageText`, `IsErrorDisplayed` | values to assert on |
+| `InventoryPage` | `AddToCart(name)`, `SortBy(option)` | `InventoryPage` |
+| `InventoryPage` | `OpenCart()` | `CartPage` |
+| `InventoryPage` | `ProductNames`, `ProductPrices`, `CartItemCount`, `Title` | values to assert on |
+| `CartPage` | `Checkout()` | `CheckoutStepOnePage` |
+| `CartPage` | `ItemNames`, `ItemCount` | values |
+| `CheckoutStepOnePage` | `FillCustomerDetails(..)`, `Continue()` | itself, then `CheckoutStepTwoPage` |
+| `CheckoutStepTwoPage` | `Finish()` | `CheckoutCompletePage` |
+| `CheckoutStepTwoPage` | `ItemTotalText`, `TaxText`, `GrandTotalText` | values |
+| `CheckoutCompletePage` | `ConfirmationHeader`, `ConfirmationText` | values |
+
+The pattern: **a method returns the page you are on when it finishes.** Same rule as a
+fluent chain, written as page objects. That is why a test cannot check out before it has
+opened the cart: `Checkout()` does not exist on `InventoryPage`.
+
+### How a wait resolves in BasePage
+
+There is no `Thread.Sleep` in this project. Four helpers cover every case:
+
+1. **`WaitForVisible(locator)`** — polls until the element exists and is displayed.
+   `NoSuchElementException` and `StaleElementReferenceException` are caught inside the
+   poll and treated as "not ready", not as failure. On timeout it throws with the
+   locator and the timeout in the message.
+2. **`WaitForClickable(locator)`** — the same, plus `Enabled`. Used by `Click`.
+3. **`TextOf` / `TextsOf`** — read the text *inside* the wait. This matters: if the
+   element is found and then replaced by a re-render before `.Text` is read, the read
+   throws stale. Reading inside the poll makes the read atomic with respect to the
+   page's re-renders.
+4. **`ClickAndWaitForNavigation(locator, urlFragment)`** — clicks, then waits for the
+   URL, and retries the whole click up to three times if the URL did not change. Used
+   for login, checkout, continue and finish. The retry exists because this app
+   re-renders and can swallow a click; the condition is always the URL, so a real
+   navigation bug still fails the test.
+
+The budget: `WAIT_TIMEOUT_SECONDS`, default 10, read from `TestConfig`. Per-attempt
+timeouts inside the retry helpers are capped at 3 seconds so three attempts still fit
+inside a sensible total.
+
+## One test, end to end, from the driver factory to the assertion
+
+`CheckoutTests.StandardUser_CanCompleteACheckout`, with nothing skipped:
+
+1. **NUnit starts the test.** `BaseTest.SetUp` runs first.
+2. **`DriverFactory.Create()`** reads `BROWSER` (default `chrome`) and `HEADLESS`
+   (default `true`), builds `ChromeOptions` with `--headless=new`, `--window-size`,
+   `--no-sandbox`, `--disable-dev-shm-usage`, `--disable-gpu`, and starts a
+   `ChromeDriver`. Selenium Manager resolves the matching driver.
+3. **Timeouts are set.** `ImplicitWait = 0` on purpose: a non-zero implicit wait adds
+   its duration to every single lookup, which makes slow tests look fast and hides real
+   timing. `PageLoad = 30s`.
+4. **`new LoginPage(driver).Open()`** navigates to `BASE_URL` and waits for the login
+   button to be visible, so the test cannot start typing into a page that has not
+   loaded.
+5. **`EnterUsername("standard_user").EnterPassword(...)`** — each returns the
+   `LoginPage`, so the chain continues on the same screen.
+6. **`Submit()`** clicks, waits for the URL to contain `inventory.html`, and returns an
    `InventoryPage`.
-3. `AddToCart("Sauce Labs Bolt T-Shirt")` — finds that product's card, clicks its
-   button, waits until the card's button flips to "Remove" (proof the app took it),
-   then waits for the header badge to count it.
-4. `OpenCart()` opens the cart page, `Checkout()` opens the customer form.
-5. `FillCustomerDetails("Ziad", "Tester", "21611")` then `Continue()` — waits for
-   the order overview.
-6. The test asserts: the product is listed, and the item total and grand total are
-   there.
-7. `Finish()` waits for the confirmation page. The test asserts on the header text
-   ("Thank you for your order!") and the URL.
-8. `TearDown` closes the browser, after saving a screenshot if anything failed.
+7. **`AddToCart("Sauce Labs Bolt T-Shirt")`** — waits for that product's card, clicks its
+   button, waits for the card's own button to flip to "Remove" (proof the app took the
+   click), then waits for the header badge to count it.
+8. **`OpenCart()`** opens the cart page and waits for the URL, then returns a `CartPage`.
+9. **`Checkout()`** clicks Checkout, waits for `checkout-step-one.html`, returns
+   `CheckoutStepOnePage`.
+10. **`FillCustomerDetails("Ziad", "Tester", "21611").Continue()`** types into three
+    fields and clicks Continue, waiting for `checkout-step-two.html`.
+11. **Assertions on the overview:** the product is in the item list, the item total
+    starts with "Item total:" and contains a currency symbol, the grand total starts
+    with "Total:".
+12. **`Finish()`** clicks, waits for `checkout-complete.html`, returns
+    `CheckoutCompletePage`.
+13. **Assertions on the confirmation:** the header is exactly "Thank you for your
+    order!", the text mentions "dispatched", and the URL contains
+    `checkout-complete.html`.
+14. **`TearDown`** runs. Because the outcome is not failed it skips the screenshot,
+    then quits and disposes the browser. If the test had failed, it would have saved
+    `screenshots/<test>-<timestamp>.png` and attached it to the result first.
 
 ## Running it
 
@@ -128,18 +220,25 @@ When a test fails:
 - a timeout message names the locator and the timeout;
 - a PNG of the failure lands in `screenshots/` under the test output folder.
 
-## What the CI workflow does
+## What the CI workflow does, step by step
 
-`.github/workflows/ci.yml` runs on every push to `main`, every pull request, and
-manually from the Actions tab:
+`.github/workflows/ci.yml`, triggered on every push to `main`, on every pull request
+and by hand from the Actions tab:
 
-1. checkout, install .NET 8
-2. `dotnet restore`, `dotnet build -c Release`
-3. `dotnet test -c Release` with `HEADLESS=true`, `BROWSER=chrome`
-4. upload `TestResults/` (the `.trx` with full stack traces) and any failure
-   screenshots as an artefact, even when the run fails
+1. **`actions/checkout@v4`** — the repository at the pushed commit.
+2. **`actions/setup-dotnet@v4`** — the .NET 8 SDK.
+3. **`dotnet restore`**, then **`dotnet build --no-restore -c Release`** — restore and
+   compile are separate steps, so a compile error is obvious in the log instead of
+   buried in restore output.
+4. **`dotnet test --no-build -c Release`** with `HEADLESS=true` and `BROWSER=chrome`.
+   The runner already has Chrome; Selenium Manager downloads the matching driver on the
+   first test. The TRX logger writes `TestResults/test-results.trx`.
+5. **`actions/upload-artifact@v4`** — uploads `TestResults/` and the failure
+   screenshots, with `if: always()`, so a red run still hands over the stack trace and
+   the picture. Kept for 14 days.
 
-So a green tick means the suite really ran against the live site.
+So a green tick means: the code compiled on a clean machine and five tests drove a real
+headless browser against the live site and passed. Not "it builds".
 
 ## The one quirk worth remembering
 
