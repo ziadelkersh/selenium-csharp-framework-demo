@@ -121,7 +121,7 @@ proves the file is being read.
 | #3 | ebed042 | red | same |
 | #4 | 92e5b96 | red | `AddToCart` retry loop: the app dropped the click, three retries did not help |
 | #5 | 3d4f436 | green | - |
-| #6 | REFACTOR_SHA | green | refactor: one config seam, no literals in tests |
+| #10 | d3ab37a | green | refactor: one config seam, no literals in tests |
 
 ## Things I would do differently next time
 
