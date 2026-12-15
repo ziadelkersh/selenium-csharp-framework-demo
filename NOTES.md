@@ -44,7 +44,7 @@ One class per screen: `LoginPage`, `InventoryPage`, `CartPage`,
 
 The rule I follow: the tests never mention a selector. Selectors live in the page
 class as `private static readonly By` fields, and the page class exposes what a
-person can do there — `EnterUsername`, `AddToCart(name)`, `Checkout()`,
+person can do there, `EnterUsername`, `AddToCart(name)`, `Checkout()`,
 `FillCustomerDetails(...)`. When the site changes, one page class changes and the
 tests do not.
 
@@ -58,15 +58,15 @@ failing at 2am.
 Everything the pages share, and the reason there is no `Thread.Sleep` in this
 project:
 
-- `WaitForVisible` / `WaitForClickable` — poll until the element is really there
+- `WaitForVisible` / `WaitForClickable`, poll until the element is really there
   and usable, treating "not found yet" and "stale" as "try again".
-- `TextOf` / `TextsOf` — read text inside the wait, so a re-render cannot make the
+- `TextOf` / `TextsOf`, read text inside the wait, so a re-render cannot make the
   read fail.
-- `Click` — click, and retry once if the element was replaced underneath.
-- `ClickAndWaitForNavigation` — click something that navigates, wait for the URL,
+- `Click`, click, and retry once if the element was replaced underneath.
+- `ClickAndWaitForNavigation`, click something that navigates, wait for the URL,
   and retry the click up to three times, because this app re-renders its header and
   a re-render can swallow a click.
-- `GoTo(path)` — open a page by URL. Used for the cart, see the quirk below.
+- `GoTo(path)`, open a page by URL. Used for the cart, see the quirk below.
 
 The timeout comes from `TestConfig.WaitTimeoutSeconds` (default 10 seconds), so
 there is one number to change on a slow machine.
@@ -144,16 +144,16 @@ opened the cart: `Checkout()` does not exist on `InventoryPage`.
 
 There is no `Thread.Sleep` in this project. Four helpers cover every case:
 
-1. **`WaitForVisible(locator)`** — polls until the element exists and is displayed.
+1. **`WaitForVisible(locator)`**: polls until the element exists and is displayed.
    `NoSuchElementException` and `StaleElementReferenceException` are caught inside the
    poll and treated as "not ready", not as failure. On timeout it throws with the
    locator and the timeout in the message.
-2. **`WaitForClickable(locator)`** — the same, plus `Enabled`. Used by `Click`.
-3. **`TextOf` / `TextsOf`** — read the text *inside* the wait. This matters: if the
+2. **`WaitForClickable(locator)`**: the same, plus `Enabled`. Used by `Click`.
+3. **`TextOf` / `TextsOf`**, read the text *inside* the wait. This matters: if the
    element is found and then replaced by a re-render before `.Text` is read, the read
    throws stale. Reading inside the poll makes the read atomic with respect to the
    page's re-renders.
-4. **`ClickAndWaitForNavigation(locator, urlFragment)`** — clicks, then waits for the
+4. **`ClickAndWaitForNavigation(locator, urlFragment)`**: clicks, then waits for the
    URL, and retries the whole click up to three times if the URL did not change. Used
    for login, checkout, continue and finish. The retry exists because this app
    re-renders and can swallow a click; the condition is always the URL, so a real
@@ -247,11 +247,11 @@ config seam honest.
 4. **`new LoginPage(driver).Open()`** navigates to `BASE_URL` and waits for the login
    button to be visible, so the test cannot start typing into a page that has not
    loaded.
-5. **`EnterUsername("standard_user").EnterPassword(...)`** — each returns the
+5. **`EnterUsername("standard_user").EnterPassword(...)`**: each returns the
    `LoginPage`, so the chain continues on the same screen.
 6. **`Submit()`** clicks, waits for the URL to contain `inventory.html`, and returns an
    `InventoryPage`.
-7. **`AddToCart("Sauce Labs Bolt T-Shirt")`** — waits for that product's card, clicks its
+7. **`AddToCart("Sauce Labs Bolt T-Shirt")`**: waits for that product's card, clicks its
    button, waits for the card's own button to flip to "Remove" (proof the app took the
    click), then waits for the header badge to count it.
 8. **`OpenCart()`** opens the cart page and waits for the URL, then returns a `CartPage`.
@@ -294,15 +294,15 @@ When a test fails:
 `.github/workflows/ci.yml`, triggered on every push to `main`, on every pull request
 and by hand from the Actions tab:
 
-1. **`actions/checkout@v4`** — the repository at the pushed commit.
-2. **`actions/setup-dotnet@v4`** — the .NET 8 SDK.
-3. **`dotnet restore`**, then **`dotnet build --no-restore -c Release`** — restore and
+1. **`actions/checkout@v4`**: the repository at the pushed commit.
+2. **`actions/setup-dotnet@v4`**: the .NET 8 SDK.
+3. **`dotnet restore`**, then **`dotnet build --no-restore -c Release`**: restore and
    compile are separate steps, so a compile error is obvious in the log instead of
    buried in restore output.
 4. **`dotnet test --no-build -c Release`** with `HEADLESS=true` and `BROWSER=chrome`.
    The runner already has Chrome; Selenium Manager downloads the matching driver on the
    first test. The TRX logger writes `TestResults/test-results.trx`.
-5. **`actions/upload-artifact@v4`** — uploads `TestResults/` and the failure
+5. **`actions/upload-artifact@v4`**: uploads `TestResults/` and the failure
    screenshots, with `if: always()`, so a red run still hands over the stack trace and
    the picture. Kept for 14 days.
 
@@ -318,9 +318,9 @@ It is the demo app.
 
 Two things I measured:
 
-1. **Header cart icon** — a client-side route. In some sessions it does nothing at
+1. **Header cart icon**: a client-side route. In some sessions it does nothing at
    all, however often it is clicked; a JavaScript click on the same element works.
-2. **Add to cart** — the first click in a session works; later ones are ignored. The
+2. **Add to cart**: the first click in a session works; later ones are ignored. The
    button stays "Add to cart", the badge does not move, and a JavaScript click on
    the same element does work.
 
@@ -328,7 +328,7 @@ How the framework deals with it, without hiding it:
 
 - **Cart entry**: not clicked. The suite fills the cart through the UI and opens
   `cart.html` by URL.
-- **One add per test**: each cart test adds a single product — the click that works —
+- **One add per test**: each cart test adds a single product, the click that works ,
   and then checks the badge and the cart page. No chaining a second add.
 - **`AddToCart`** clicks for real first and waits for the product's own button to
   flip to "Remove". If the app ignored the click, it falls back to a script click,

@@ -43,8 +43,8 @@ moved the badge to 2 immediately.
 
 **Cause.** The same class of app bug as issue 1, on a different control.
 
-**Resolution.** The cart test now adds one product — the interaction that is meant to
-be tested — and asserts on the badge and the cart contents. The suite no longer
+**Resolution.** The cart test now adds one product, the interaction that is meant to
+be tested, and asserts on the badge and the cart contents. The suite no longer
 depends on a second add in the same session.
 
 ### 3. Regression: 2 of 5 tests red after the first AddToCart retry change
