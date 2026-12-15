@@ -6,9 +6,95 @@ mine and I did not write it. Everything in this repository is.
 
 The point of the project is to show how I structure a Selenium suite: page
 objects, a driver factory, explicit waits, and a CI pipeline that runs the tests
-on every push.
+on every push. It doubles as my own reference for how a framework like this should
+look, which is why the walkthrough below is written for me rather than for a
+reviewer.
 
 Five tests run against the live public site and pass.
+
+
+## How this project fits together
+
+This section is the walkthrough I want when I come back to this repo in six months.
+
+### The short version
+
+A test opens a browser, does what a person would do on the site, and checks what
+happened. Every other folder exists so that sentence stays readable when the
+suite has two hundred tests instead of five.
+
+### The layers, from the outside in
+
+| Folder | What lives there | Why it exists |
+| --- | --- | --- |
+| `Tests/` | The tests themselves | Each file is one area of the product: login, cart, sorting, checkout. Each test method is one journey a user could take. |
+| `Tests/BaseTest.cs` | Setup and teardown shared by every test | A fresh browser per test, the login page opened, and a screenshot saved if the test fails. No test depends on another one having run first. |
+| `Pages/` | One class per screen | The selectors and the actions of a screen live here, in one place. When a button's id changes, I fix one file, not forty tests. |
+| `Pages/BasePage.cs` | The behaviour every page shares | Waits, click, type, read text. Written once so no test and no page object has to invent its own timing. |
+| `Drivers/DriverFactory.cs` | Builds the browser | Chrome or Firefox, headless or not, read from configuration. One place to change if the CI environment changes. |
+| `Config/TestConfig.cs` | Every setting in one place | Base URL, browser, headless, wait timeout. Defaults are built in, so the suite runs with nothing set up; environment variables override them. |
+| `TestData/Users.cs` | The accounts the tests sign in with | Sauce Demo publishes these on its own login page. They are demo credentials, not secrets. |
+
+The dependency direction only goes one way: tests know about pages, pages know
+about `BasePage`, and nothing knows about the tests. That is what keeps a change
+in the app from rippling through everything.
+
+### What happens in one test, step by step
+
+Take `CheckoutTests.StandardUser_CanCompleteACheckout`:
+
+1. `BaseTest.SetUp` asks `DriverFactory` for a browser, sets the implicit wait to
+   zero, and opens the login page.
+2. `LoginPage.EnterUsername(...).EnterPassword(...).Submit()` fills the form and
+   clicks Sign in. `Submit` waits for the URL to reach `inventory.html` before it
+   returns, and it returns an `InventoryPage`, so the next call cannot be made
+   before the page is there.
+3. `InventoryPage.AddToCart("Sauce Labs Bolt T-Shirt")` finds that product's card,
+   clicks its button, and waits for the cart badge to count it.
+4. `OpenCart()` opens the cart page and `Checkout()` moves to the customer form.
+5. `CheckoutStepOnePage.FillCustomerDetails(...).Continue()` fills the form and
+   waits for the order overview.
+6. The test asserts on the overview: the product is listed, the item total and the
+   grand total are there.
+7. `Finish()` waits for the confirmation page, and the test asserts on the header
+   text and the URL.
+8. `BaseTest.TearDown` closes the browser. If anything failed, it saves a
+   screenshot next to the test results first.
+
+### Adding a test
+
+1. If the screen is new, add a page class with its selectors as `private static
+   readonly By` fields, and expose actions (`Login()`, `AddToCart(name)`) rather
+   than elements.
+2. If it navigates, make the method wait for the URL and return the next page
+   object.
+3. Write the test as a chain of those actions, then assert.
+4. Run it locally with `dotnet test --filter FullyQualifiedName~MyTest`.
+
+### Reading a failure
+
+- The assertion message says what was expected and what the page actually showed.
+- A timeout message names the locator and the timeout, so it tells me which element
+  never appeared rather than just "test failed".
+- A failed test leaves a PNG in `screenshots/` under the test working directory,
+  and the CI run keeps it as an artefact.
+- In CI, the `.trx` file in `TestResults/` has the full stack trace per test.
+
+## How the CI workflow works
+
+`.github/workflows/ci.yml` runs on every push to `main`, on every pull request and
+on demand from the Actions tab:
+
+1. checks out the code and installs the .NET 8 SDK
+2. `dotnet restore`, then `dotnet build -c Release`
+3. `dotnet test -c Release` with `HEADLESS=true` and `BROWSER=chrome`. The runner
+   already has Chrome; Selenium Manager downloads the matching driver the first
+   time a test runs.
+4. uploads `TestResults/` and any failure screenshots as an artefact, even when
+   the run fails, and keeps it for 14 days
+
+A green tick on a pull request therefore means the suite ran against the live site
+and passed, not just that the code compiled.
 
 ## Stack
 
