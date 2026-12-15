@@ -1,5 +1,6 @@
 using NUnit.Framework.Interfaces;
 using OpenQA.Selenium;
+using SauceDemo.Tests.Config;
 using SauceDemo.Tests.Drivers;
 using SauceDemo.Tests.Pages;
 
@@ -23,7 +24,7 @@ public abstract class BaseTest
         // Explicit waits only: an implicit wait would quietly change how long every
         // FindElement takes and hide the real timing of the page.
         Driver.Manage().Timeouts().ImplicitWait = TimeSpan.Zero;
-        Driver.Manage().Timeouts().PageLoad = TimeSpan.FromSeconds(30);
+        Driver.Manage().Timeouts().PageLoad = TimeSpan.FromSeconds(TestConfig.Timeouts.PageLoadSeconds);
 
         LoginPage = new LoginPage(Driver).Open();
     }

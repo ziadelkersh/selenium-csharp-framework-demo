@@ -10,19 +10,14 @@ public sealed class CartTests : BaseTest
     [Description("A product added from the list shows in the header badge and is in the cart.")]
     public void AddingAProduct_ShowsItInTheCart()
     {
-        const string product = "Sauce Labs Backpack";
-
-        var inventory = LoginPage
-            .EnterUsername(Users.Standard)
-            .EnterPassword(Users.Password)
-            .Submit()
-            .AddToCart(product);
+        var inventory = LoginPage.SignIn(Users.Standard).AddToCart(Products.Backpack);
 
         Assert.That(inventory.CartItemCount, Is.EqualTo(1), "The cart badge should count the added product.");
 
         var cart = inventory.OpenCart();
 
+        Assert.That(cart.IsCurrentPage, Is.True, "The browser should be on the cart page.");
         Assert.That(cart.ItemCount, Is.EqualTo(1));
-        Assert.That(cart.ItemNames, Is.EquivalentTo(new[] { product }));
+        Assert.That(cart.ItemNames, Is.EquivalentTo(new[] { Products.Backpack }));
     }
 }

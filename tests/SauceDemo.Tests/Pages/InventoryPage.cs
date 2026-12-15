@@ -1,11 +1,14 @@
 using OpenQA.Selenium;
 using OpenQA.Selenium.Support.UI;
+using SauceDemo.Tests.Config;
 
 namespace SauceDemo.Tests.Pages;
 
 /// <summary>The product list shown after a successful login.</summary>
 public sealed class InventoryPage : BasePage
 {
+    public const string Path = "inventory.html";
+
     private static readonly By PageTitle = By.CssSelector(".title");
     private static readonly By Items = By.CssSelector(".inventory_item");
     private static readonly By ItemNames = By.CssSelector(".inventory_item_name");
@@ -13,7 +16,16 @@ public sealed class InventoryPage : BasePage
     private static readonly By SortDropdown = By.CssSelector(".product_sort_container, [data-test='product-sort-container']");
     private static readonly By CartBadge = By.CssSelector(".shopping_cart_badge");
 
-    public InventoryPage(IWebDriver driver) : base(driver)
+    /// <summary>The sort options the page offers, mapped to the text a person sees.</summary>
+    private static readonly IReadOnlyDictionary<SortOrder, string> SortLabels = new Dictionary<SortOrder, string>
+    {
+        [SortOrder.NameAToZ] = "Name (A to Z)",
+        [SortOrder.NameZToA] = "Name (Z to A)",
+        [SortOrder.PriceLowToHigh] = "Price (low to high)",
+        [SortOrder.PriceHighToLow] = "Price (high to low)"
+    };
+
+    public InventoryPage(IWebDriver driver) : base(driver, Path)
     {
     }
 
@@ -73,7 +85,8 @@ public sealed class InventoryPage : BasePage
 
         try
         {
-            new WebDriverWait(Driver, TimeSpan.FromSeconds(5)).Until(_ => IsProductInCart(productName));
+            new WebDriverWait(Driver, TimeSpan.FromSeconds(TestConfig.Timeouts.CartUpdateSeconds))
+                .Until(_ => IsProductInCart(productName));
         }
         catch (WebDriverTimeoutException)
         {
@@ -106,10 +119,10 @@ public sealed class InventoryPage : BasePage
         }
     }
 
-    public InventoryPage SortBy(string visibleOption)
+    public InventoryPage SortBy(SortOrder order)
     {
         var dropdown = WaitForVisible(SortDropdown);
-        new SelectElement(dropdown).SelectByText(visibleOption);
+        new SelectElement(dropdown).SelectByText(SortLabels[order]);
         return this;
     }
 
@@ -120,8 +133,8 @@ public sealed class InventoryPage : BasePage
     /// </summary>
     public CartPage OpenCart()
     {
-        GoTo("cart.html");
-        WaitForUrlToContain("cart.html");
+        GoTo(CartPage.Path);
+        WaitForUrlToContain(CartPage.Path);
         return new CartPage(Driver);
     }
 

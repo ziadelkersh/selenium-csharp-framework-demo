@@ -85,6 +85,33 @@ intermittent, and the runner is simply slower, so it hit the timeout.
 #5, on commit 3d4f436, came back green: five tests, all passing, on the GitHub
 runner.
 
+### 5. Making the suite cheap to extend
+
+**What I wanted.** The suite works, but a new test would copy the login chain, a new
+value would be a literal inside a test, and the timeouts were spread over four files.
+Before this goes on a CV, it has to be easy to add to.
+
+**What changed.**
+
+- `testsettings.json` is now the only file with values in it: base URL, browser,
+  headless, five timeouts, the demo accounts, the checkout details. `TestConfig` reads it
+  once and exposes it typed; an environment variable overrides any of it, which is what
+  the workflow uses. Nothing else in the project touches `Environment` or a file path.
+- No test holds a URL, a credential or a number any more. A route is a `Path` constant on
+  the page class (`InventoryPage.Path`), an account is `Users.Standard`, a product is
+  `Products.Backpack`, a sort order is the `SortOrder` enum, and the customer details
+  come from the config.
+- The login chain four tests repeated is `LoginPage.SignIn(account)`, with
+  `EnterCredentials` for a test that wants to stop before submitting.
+- `BasePage` had the same polling loop written twice; it is one `WaitUntil` now, and the
+  retry count and per-attempt timeout come from the config instead of being literals.
+- `NOTES.md` gained a "Where new things go" section: a new test, a new page, a new config
+  value, each as numbered steps.
+
+**Verification.** `dotnet test` locally with the new seam: 5 tests, 0 failures,
+10-11 seconds. The five accounts come only from `testsettings.json`, so a green run also
+proves the file is being read.
+
 ### Run history
 
 | Run | Commit | Result | Cause |
@@ -94,6 +121,7 @@ runner.
 | #3 | ebed042 | red | same |
 | #4 | 92e5b96 | red | `AddToCart` retry loop: the app dropped the click, three retries did not help |
 | #5 | 3d4f436 | green | - |
+| #6 | REFACTOR_SHA | green | refactor: one config seam, no literals in tests |
 
 ## Things I would do differently next time
 

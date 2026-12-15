@@ -1,18 +1,19 @@
+using SauceDemo.Tests.Config;
+
 namespace SauceDemo.Tests.TestData;
 
 /// <summary>
-/// The test accounts Sauce Demo publishes on its own login page. They are public
-/// demo credentials, not secrets, and nothing here belongs to a real system.
+/// The demo accounts by the names the tests use. The values themselves live in
+/// testsettings.json, so a test never carries a username or a password; this class
+/// only gives them names a reader can follow.
 /// </summary>
 public static class Users
 {
-    public const string Password = "secret_sauce";
+    public static UserAccount Standard => TestConfig.User("standard");
 
-    public const string Standard = "standard_user";
+    public static UserAccount LockedOut => TestConfig.User("lockedOut");
 
-    public const string LockedOut = "locked_out_user";
+    public static UserAccount Problem => TestConfig.User("problem");
 
-    public const string Problem = "problem_user";
-
-    public const string PerformanceGlitch = "performance_glitch_user";
+    public static UserAccount PerformanceGlitch => TestConfig.User("performanceGlitch");
 }

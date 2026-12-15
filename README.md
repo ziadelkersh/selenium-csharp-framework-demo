@@ -32,8 +32,9 @@ suite has two hundred tests instead of five.
 | `Pages/` | One class per screen | The selectors and the actions of a screen live here, in one place. When a button's id changes, I fix one file, not forty tests. |
 | `Pages/BasePage.cs` | The behaviour every page shares | Waits, click, type, read text. Written once so no test and no page object has to invent its own timing. |
 | `Drivers/DriverFactory.cs` | Builds the browser | Chrome or Firefox, headless or not, read from configuration. One place to change if the CI environment changes. |
-| `Config/TestConfig.cs` | Every setting in one place | Base URL, browser, headless, wait timeout. Defaults are built in, so the suite runs with nothing set up; environment variables override them. |
-| `TestData/Users.cs` | The accounts the tests sign in with | Sauce Demo publishes these on its own login page. They are demo credentials, not secrets. |
+| `testsettings.json` | Every value a run reads | Base URL, browser, headless, the five timeouts, the demo accounts, the checkout details. One file to edit for a local run. |
+| `Config/TestConfig.cs` | Reads that file | The only class that opens a file or an environment variable. Environment variables override the file, so CI configures a run without touching the repo. |
+| `TestData/` | Names for the accounts and products | `Users.Standard` and `Products.Backpack` read from the config. A test reads a name, not a string, and the values stay in one file. |
 
 The dependency direction only goes one way: tests know about pages, pages know
 about `BasePage`, and nothing knows about the tests. That is what keeps a change
@@ -64,12 +65,15 @@ Take `CheckoutTests.StandardUser_CanCompleteACheckout`:
 ### Adding a test
 
 1. If the screen is new, add a page class with its selectors as `private static
-   readonly By` fields, and expose actions (`Login()`, `AddToCart(name)`) rather
-   than elements.
-2. If it navigates, make the method wait for the URL and return the next page
-   object.
+   readonly By` fields and its route as a `Path` constant, and expose actions
+   (`Login()`, `AddToCart(name)`) rather than elements.
+2. If it navigates, make the method wait for the next page's `Path` and return that
+   page object.
 3. Write the test as a chain of those actions, then assert.
 4. Run it locally with `dotnet test --filter FullyQualifiedName~MyTest`.
+
+`NOTES.md` has the same three recipes written out in more detail, including where a
+new config value goes.
 
 ### Reading a failure
 
@@ -115,7 +119,8 @@ Manager, which resolves and downloads the matching driver at run time.
 selenium-csharp-framework-demo/
 ├── .github/workflows/ci.yml           # restore, build, run tests, upload results
 ├── tests/SauceDemo.Tests/
-│   ├── Config/TestConfig.cs           # run settings, environment-variable driven
+│   ├── testsettings.json              # every value a run reads (the config seam)
+│   ├── Config/TestConfig.cs           # reads it; environment variables win
 │   ├── Drivers/DriverFactory.cs       # builds Chrome or Firefox, headless or not
 │   ├── Pages/BasePage.cs              # wait helpers shared by every page
 │   ├── Pages/LoginPage.cs
@@ -124,7 +129,9 @@ selenium-csharp-framework-demo/
 │   ├── Pages/CheckoutStepOnePage.cs   # customer information form
 │   ├── Pages/CheckoutStepTwoPage.cs   # order overview
 │   ├── Pages/CheckoutCompletePage.cs
-│   ├── TestData/Users.cs              # the demo accounts Sauce Demo publishes
+│   ├── Pages/SortOrder.cs             # the sort options, as an enum
+│   ├── TestData/Users.cs              # names for the accounts in testsettings.json
+│   ├── TestData/Products.cs           # the products the tests pick
 │   └── Tests/
 │       ├── BaseTest.cs                # fresh browser per test, screenshot on failure
 │       ├── LoginTests.cs
@@ -133,6 +140,10 @@ selenium-csharp-framework-demo/
 │       └── CheckoutTests.cs
 └── SeleniumCSharpFrameworkDemo.sln
 ```
+
+Every page class declares its route once (`public const string Path = "cart.html";`),
+which is what the navigation helpers wait on and what `IsCurrentPage` compares. No
+test and no page builds a URL from a string.
 
 ## Why page objects
 
@@ -214,7 +225,7 @@ That runs all five tests headless. To watch the browser:
 HEADLESS=false dotnet test
 ```
 
-Other settings:
+Other settings, as environment variables that override `testsettings.json`:
 
 ```bash
 BROWSER=firefox dotnet test          # Firefox instead of Chrome
@@ -222,6 +233,11 @@ BASE_URL=https://www.saucedemo.com dotnet test
 WAIT_TIMEOUT_SECONDS=20 dotnet test  # slower machine or slow network
 dotnet test --filter TestCategory=Checkout
 ```
+
+For a lasting local change, edit `tests/SauceDemo.Tests/testsettings.json` instead:
+base URL, browser, headless, the five timeouts, the demo accounts and the checkout
+details are all there, each with a comment. `TEST_SETTINGS_FILE` points a run at a
+different file.
 
 A failed test saves a screenshot to the test working directory under
 `screenshots/` and attaches it to the test result.

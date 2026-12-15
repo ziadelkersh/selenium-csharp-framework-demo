@@ -1,0 +1,27 @@
+{
+  // The one place a run's values live. Edit this file, or point TEST_SETTINGS_FILE at
+  // another copy, or set the matching environment variable: an environment variable
+  // wins over this file, which is how CI configures a run without touching the repo.
+  "baseUrl": "https://www.saucedemo.com",
+  "browser": "chrome",
+  "headless": true,
+
+  "timeouts": {
+    "waitSeconds": 10,        // how long an explicit wait polls before failing the test
+    "pageLoadSeconds": 30,    // how long one navigation may take
+    "navigationSeconds": 3,   // how long one click gets to change the URL
+    "clickAttempts": 3,       // how many times a swallowed click is retried
+    "cartUpdateSeconds": 5    // how long the cart badge gets to catch up with a click
+  },
+
+  // Sauce Demo publishes these on its own login page: public demo accounts, not secrets.
+  "users": {
+    "standard": { "username": "standard_user", "password": "secret_sauce" },
+    "lockedOut": { "username": "locked_out_user", "password": "secret_sauce" },
+    "problem": { "username": "problem_user", "password": "secret_sauce" },
+    "performanceGlitch": { "username": "performance_glitch_user", "password": "secret_sauce" }
+  },
+
+  // What gets typed into the checkout form. Plausible values, not a real person.
+  "customer": { "firstName": "Ziad", "lastName": "Tester", "postalCode": "21611" }
+}

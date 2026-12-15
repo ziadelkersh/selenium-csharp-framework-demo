@@ -1,3 +1,4 @@
+using SauceDemo.Tests.Pages;
 using SauceDemo.Tests.TestData;
 
 namespace SauceDemo.Tests.Tests;
@@ -10,11 +11,7 @@ public sealed class SortingTests : BaseTest
     [Description("Sorting by price low to high orders the prices ascending on the page itself.")]
     public void SortByPriceLowToHigh_ListsPricesAscending()
     {
-        var inventory = LoginPage
-            .EnterUsername(Users.Standard)
-            .EnterPassword(Users.Password)
-            .Submit()
-            .SortBy("Price (low to high)");
+        var inventory = LoginPage.SignIn(Users.Standard).SortBy(SortOrder.PriceLowToHigh);
 
         var prices = inventory.ProductPricesAsNumbers;
 

@@ -23,4 +23,10 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The one settings file a run reads. Copied next to the test binary so a plain
+       `dotnet test` works, and so CI can point TEST_SETTINGS_FILE somewhere else. -->
+  <ItemGroup>
+    <None Update="testsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

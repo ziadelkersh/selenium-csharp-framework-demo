@@ -1,3 +1,4 @@
+using SauceDemo.Tests.Config;
 using SauceDemo.Tests.TestData;
 
 namespace SauceDemo.Tests.Tests;
@@ -10,19 +11,15 @@ public sealed class CheckoutTests : BaseTest
     [Description("End to end: add a product, complete the checkout form, finish, see the confirmation.")]
     public void StandardUser_CanCompleteACheckout()
     {
-        const string product = "Sauce Labs Bolt T-Shirt";
-
         var overview = LoginPage
-            .EnterUsername(Users.Standard)
-            .EnterPassword(Users.Password)
-            .Submit()
-            .AddToCart(product)
+            .SignIn(Users.Standard)
+            .AddToCart(Products.BoltTShirt)
             .OpenCart()
             .Checkout()
-            .FillCustomerDetails("Ziad", "Tester", "21611")
+            .FillCustomerDetails(TestConfig.Customer)
             .Continue();
 
-        Assert.That(overview.ItemNames, Does.Contain(product));
+        Assert.That(overview.ItemNames, Does.Contain(Products.BoltTShirt));
         Assert.That(overview.ItemTotalText, Does.StartWith("Item total:").And.Contain("$"));
         Assert.That(overview.GrandTotalText, Does.StartWith("Total:").And.Contain("$"));
 
@@ -30,6 +27,6 @@ public sealed class CheckoutTests : BaseTest
 
         Assert.That(confirmation.ConfirmationHeader, Is.EqualTo("Thank you for your order!"));
         Assert.That(confirmation.ConfirmationText, Does.Contain("dispatched"));
-        Assert.That(Driver.Url, Does.Contain("checkout-complete.html"));
+        Assert.That(confirmation.IsCurrentPage, Is.True, "The browser should be on the confirmation page.");
     }
 }

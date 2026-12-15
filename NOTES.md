@@ -15,10 +15,12 @@ full checkout. It runs locally and in GitHub Actions, headless.
 selenium-csharp-framework-demo/
 ├── .github/workflows/ci.yml
 ├── tests/SauceDemo.Tests/
-│   ├── Config/TestConfig.cs
+│   ├── testsettings.json          every value a run reads: the one config seam
+│   ├── Config/TestConfig.cs       loads that file; environment variables win
 │   ├── Drivers/DriverFactory.cs
-│   ├── Pages/…
-│   ├── TestData/Users.cs
+│   ├── Pages/…                    one class per screen, each with its Path
+│   ├── TestData/Users.cs          names for the accounts in testsettings.json
+│   ├── TestData/Products.cs       the products the tests pick
 │   └── Tests/…
 ├── README.md
 └── NOTES.md   (this file)
@@ -78,18 +80,33 @@ unless `HEADLESS=false`. It adds the flags a Linux CI agent needs
 (`--no-sandbox`, `--disable-dev-shm-usage`). There are no driver binaries in the
 repo: Selenium 4 downloads the right one with Selenium Manager on first run.
 
-### `tests/SauceDemo.Tests/Config/TestConfig.cs`
+### `tests/SauceDemo.Tests/testsettings.json` and `Config/TestConfig.cs`
 
-All settings in one place, each with a default so the suite runs with nothing
-configured: `BASE_URL`, `BROWSER`, `HEADLESS`, `WAIT_TIMEOUT_SECONDS`. Anything can
-be overridden with an environment variable, which is exactly what the workflow
-does.
+The one seam between the tests and a run. The file holds everything a run might want
+to change: `baseUrl`, `browser`, `headless`, the five timeouts, the demo accounts and
+the checkout customer details. `TestConfig` loads it once and exposes it typed
+(`TestConfig.BaseUrl`, `TestConfig.Timeouts`, `TestConfig.User("standard")`,
+`TestConfig.Customer`), so nothing else in the project reads a file or an environment
+variable.
 
-### `tests/SauceDemo.Tests/TestData/Users.cs`
+Precedence: environment variable (what CI sets) over the file (what I edit locally)
+over the defaults compiled into `TestConfig` (so the suite still runs if the file is
+missing). `TEST_SETTINGS_FILE` points at a different file entirely.
 
-The accounts Sauce Demo publishes on its own login page (`standard_user`,
-`locked_out_user`, password `secret_sauce`). Public demo credentials. No real
-credentials anywhere in this repo.
+The values are read once, on first use, which is why `TestConfig` is static and
+read-only: a test cannot change a run's settings halfway through it.
+
+### `tests/SauceDemo.Tests/TestData/`
+
+Data the tests name, with the values somewhere else:
+
+- `Users.cs`: `Users.Standard`, `Users.LockedOut`, `Users.Problem`,
+  `Users.PerformanceGlitch`, each a `UserAccount` read from `testsettings.json`. The
+  accounts are the ones Sauce Demo publishes on its own login page: public demo
+  credentials, no real system.
+- `Products.cs`: the products the tests pick, so a rename is one edit.
+
+A test says `Users.Standard` or `Products.Backpack`; it never says `"standard_user"`.
 
 ### What each layer owns, and why
 
@@ -108,8 +125,8 @@ Config (read by everyone, depends on nothing)
 | `Pages/*Page.cs` | The selectors of one screen, and the actions a user can take there | Assertions, navigation decisions | When the app changes, exactly one file changes. |
 | `Pages/BasePage.cs` | Waiting, clicking, typing, reading text | Anything about a specific screen | The timing logic lives in one place, so five page classes cannot invent five different ideas of "wait". |
 | `Drivers/DriverFactory.cs` | Creating the browser | What happens in it | Browser choice and headless mode are configuration, not test logic. |
-| `Config/TestConfig.cs` | The values a run needs | Any behaviour | One place to look when a setting is wrong, with defaults so nothing has to be set up to run. |
-| `TestData/Users.cs` | The demo accounts | Nothing else | Test data is data. It is also the only file with credentials in it, which makes it easy to audit. |
+| `testsettings.json` + `Config/TestConfig.cs` | The values a run needs | Any behaviour | One place to look when a setting is wrong: the file has the values, `TestConfig` reads them once, and environment variables override them. |
+| `TestData/*.cs` | Names for the demo accounts and products | Nothing else | Test data is data, and its values live in `testsettings.json`, so a test reads a name instead of a string. |
 
 The rule I use to decide where something goes: **if it would change when the page
 changes, it is a page concern; if it would change when the test's intent changes, it is
@@ -159,46 +176,53 @@ There is no `Thread.Sleep` in this project. Four helpers cover every case:
    re-renders and can swallow a click; the condition is always the URL, so a real
    navigation bug still fails the test.
 
-The budget: `WAIT_TIMEOUT_SECONDS`, default 10, read from `TestConfig`. Per-attempt
-timeouts inside the retry helpers are capped at 3 seconds so three attempts still fit
-inside a sensible total.
+The budget comes from the `timeouts` group in `testsettings.json`: `waitSeconds` (10),
+`navigationSeconds` (3, how long one click gets to change the URL), `clickAttempts` (3),
+`pageLoadSeconds` (30) and `cartUpdateSeconds` (5). Each is overridable with an
+environment variable, so a slow machine raises one number in one place.
 
 
 ## Where to add things
 
+Three recipes: a new test, a new page, a new config value. Everything else in this file
+explains why the pieces are shaped this way.
+
 ### A new test
 
-Add a method to a spec class in `tests/SauceDemo.Tests/Tests/`:
+Add a method to the file for its area in `tests/SauceDemo.Tests/Tests/`, inheriting
+`BaseTest`:
 
 ```csharp
 [Test]
-public void AddingTwoProducts_ShowsBothInTheCart()
+public void AddingAProduct_ShowsItInTheCart()
 {
-    var inventory = LoginPage
-        .EnterUsername(Users.Standard)
-        .EnterPassword(Users.Password)
-        .Submit()
-        .AddToCart("Sauce Labs Backpack");
+    var inventory = LoginPage.SignIn(Users.Standard).AddToCart(Products.Backpack);
 
     Assert.That(inventory.CartItemCount, Is.EqualTo(1));
 }
 ```
 
-Inherit from `BaseTest` and the browser, the login page and the screenshot-on-failure
-are already handled. If the test needs a screen that does not exist yet, see below.
+`BaseTest` gives the test a fresh browser already sitting on the login page, and a
+screenshot if it fails. `Users.Standard` and `Products.Backpack` are names for values in
+`testsettings.json` and `TestData/Products.cs`: a test carries no username, no password
+and no product string of its own. A new area means a new file, `<Area>Tests.cs`, with
+`[TestFixture]` and `[Category("<Area>")]`. If the test needs a screen that does not
+exist yet, see below.
 
 ### A new page
 
-1. Add `tests/SauceDemo.Tests/Pages/MyPage.cs`, extending `BasePage`, with its selectors
-   as `private static readonly By` fields and its actions as methods that return the
-   next page object:
+1. Add `tests/SauceDemo.Tests/Pages/MyPage.cs`, extending `BasePage`, with its route as a
+   `Path` constant, its selectors as `private static readonly By` fields, and its actions
+   as methods that return the next page object:
 
 ```csharp
 public sealed class MyPage : BasePage
 {
+    public const string Path = "my-page.html";
+
     private static readonly By Heading = By.CssSelector(".title");
 
-    public MyPage(IWebDriver driver) : base(driver) { }
+    public MyPage(IWebDriver driver) : base(driver, Path) { }
 
     public string Title => TextOf(Heading);
 
@@ -211,62 +235,72 @@ public sealed class MyPage : BasePage
 ```csharp
 public MyPage OpenMyPage()
 {
-    ClickAndWaitForNavigation(MyPageLink, "my-page.html");
+    ClickAndWaitForNavigation(MyPageLink, MyPage.Path);
     return new MyPage(Driver);
 }
 ```
 
 Nothing else changes: `BaseTest` does not need to know about it, and no test imports a
-selector.
+selector. `MyPage.Path` is the same constant the navigation helper waits on and the same
+one `IsCurrentPage` compares, which is why a new page declares its route once.
 
 ### A new config value
 
-One line in `tests/SauceDemo.Tests/Config/TestConfig.cs`:
+The value goes in `tests/SauceDemo.Tests/testsettings.json`, and the accessor goes in
+`tests/SauceDemo.Tests/Config/TestConfig.cs`, with the matching property on the private
+`RunSettings` class in the same file:
 
-```csharp
-public static int RetryCount =>
-    int.TryParse(Environment.GetEnvironmentVariable("RETRY_COUNT"), out var count) ? count : 0;
+```json
+"retryCount": 0
 ```
 
-Use it as `TestConfig.RetryCount`. Nothing else in the project reads
-`Environment.GetEnvironmentVariable` directly, and that is the rule that keeps the
-config seam honest.
+```csharp
+public static int RetryCount => Settings.RetryCount;
+```
+
+Use it as `TestConfig.RetryCount`. If CI has to override it, add the environment
+variable in `ApplyEnvironmentOverrides` in the same file and set it in
+`.github/workflows/ci.yml`. Nothing else in the project reads a file or
+`Environment.GetEnvironmentVariable`, and that is the rule that keeps the config seam
+honest.
 
 ## One test, end to end, from the driver factory to the assertion
 
 `CheckoutTests.StandardUser_CanCompleteACheckout`, with nothing skipped:
 
 1. **NUnit starts the test.** `BaseTest.SetUp` runs first.
-2. **`DriverFactory.Create()`** reads `BROWSER` (default `chrome`) and `HEADLESS`
-   (default `true`), builds `ChromeOptions` with `--headless=new`, `--window-size`,
-   `--no-sandbox`, `--disable-dev-shm-usage`, `--disable-gpu`, and starts a
-   `ChromeDriver`. Selenium Manager resolves the matching driver.
+2. **`DriverFactory.Create()`** reads `TestConfig.Browser` and `TestConfig.Headless`
+   (from `testsettings.json`, or `BROWSER` / `HEADLESS` if those are set), builds
+   `ChromeOptions` with `--headless=new`, `--window-size`, `--no-sandbox`,
+   `--disable-dev-shm-usage`, `--disable-gpu`, and starts a `ChromeDriver`. Selenium
+   Manager resolves the matching driver.
 3. **Timeouts are set.** `ImplicitWait = 0` on purpose: a non-zero implicit wait adds
    its duration to every single lookup, which makes slow tests look fast and hides real
-   timing. `PageLoad = 30s`.
+   timing. `PageLoad` comes from `TestConfig.Timeouts.PageLoadSeconds` (30).
 4. **`new LoginPage(driver).Open()`** navigates to `BASE_URL` and waits for the login
    button to be visible, so the test cannot start typing into a page that has not
    loaded.
-5. **`EnterUsername("standard_user").EnterPassword(...)`**: each returns the
-   `LoginPage`, so the chain continues on the same screen.
-6. **`Submit()`** clicks, waits for the URL to contain `inventory.html`, and returns an
-   `InventoryPage`.
-7. **`AddToCart("Sauce Labs Bolt T-Shirt")`**: waits for that product's card, clicks its
+5. **`SignIn(Users.Standard)`** fills the form from the account in `testsettings.json`
+   (`EnterCredentials` types it; `EnterUsername` / `EnterPassword` are still there for a
+   test that wants one field), then submits.
+6. **`Submit()`** clicks, waits for the URL to contain `InventoryPage.Path`
+   (`inventory.html`), and returns an `InventoryPage`.
+7. **`AddToCart(Products.BoltTShirt)`**: waits for that product's card, clicks its
    button, waits for the card's own button to flip to "Remove" (proof the app took the
    click), then waits for the header badge to count it.
 8. **`OpenCart()`** opens the cart page and waits for the URL, then returns a `CartPage`.
 9. **`Checkout()`** clicks Checkout, waits for `checkout-step-one.html`, returns
    `CheckoutStepOnePage`.
-10. **`FillCustomerDetails("Ziad", "Tester", "21611").Continue()`** types into three
-    fields and clicks Continue, waiting for `checkout-step-two.html`.
+10. **`FillCustomerDetails(TestConfig.Customer).Continue()`** types the three fields
+    from `testsettings.json` and clicks Continue, waiting for `CheckoutStepTwoPage.Path`.
 11. **Assertions on the overview:** the product is in the item list, the item total
     starts with "Item total:" and contains a currency symbol, the grand total starts
     with "Total:".
 12. **`Finish()`** clicks, waits for `checkout-complete.html`, returns
     `CheckoutCompletePage`.
 13. **Assertions on the confirmation:** the header is exactly "Thank you for your
-    order!", the text mentions "dispatched", and the URL contains
-    `checkout-complete.html`.
+    order!", the text mentions "dispatched", and `IsCurrentPage` is true: the page
+    compares its own `Path`, so the test holds no URL.
 14. **`TearDown`** runs. Because the outcome is not failed it skips the screenshot,
     then quits and disposes the browser. If the test had failed, it would have saved
     `screenshots/<test>-<timestamp>.png` and attached it to the result first.
@@ -280,6 +314,10 @@ BROWSER=firefox dotnet test                  # Firefox
 dotnet test --filter TestCategory=Checkout   # one area
 dotnet test --filter FullyQualifiedName~SortByPriceLowToHigh
 ```
+
+The values behind those variables are in `tests/SauceDemo.Tests/testsettings.json`,
+which is the file to edit for a local change; the variables exist so CI and a one-off
+run can override the file without editing it.
 
 Requirements: .NET 8 SDK and Chrome (or Firefox).
 
