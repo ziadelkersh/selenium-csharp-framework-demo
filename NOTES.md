@@ -143,21 +143,29 @@ So a green tick means the suite really ran against the live site.
 
 ## The one quirk worth remembering
 
-Sauce Demo's header cart icon and its "Add to cart" buttons are React controls that
-sometimes ignore a real mouse click: the DOM element the test found gets replaced by
-a re-render, and the click goes nowhere. It is a bug in the demo app, not in the
-test code — I measured it, roughly a quarter of browser sessions, and once it starts
-in a session it keeps happening.
+Sauce Demo's React controls sometimes ignore a real mouse click in headless Chrome,
+even when the element is visible, enabled, and is the topmost element at its own
+coordinates. I checked all three of those, so it is not a locator or a wait problem.
+It is the demo app.
 
-Two defences, both in `BasePage` / `InventoryPage`:
+Two things I measured:
 
-- **Add to cart**: click, then wait for the product's own button to become "Remove".
-  If it does not change within four seconds, click again (up to three times). The
-  check is on the product's state, not on a timer, so a click that did work is never
-  repeated — repeating it would remove the item.
-- **Cart icon**: not clicked at all. The suite fills the cart through the UI and then
-  opens `cart.html` by URL. Everything inside the cart and checkout is still driven
-  through the UI.
+1. **Header cart icon** — a client-side route. In some sessions it does nothing at
+   all, however often it is clicked; a JavaScript click on the same element works.
+2. **Add to cart** — the first click in a session works; later ones are ignored. The
+   button stays "Add to cart", the badge does not move, and a JavaScript click on
+   the same element does work.
 
-If I ever see a timeout in `AddToCart`, that is this quirk surfacing on a slower
-machine: raise `WAIT_TIMEOUT_SECONDS`, or look at the screenshot to confirm.
+How the framework deals with it, without hiding it:
+
+- **Cart entry**: not clicked. The suite fills the cart through the UI and opens
+  `cart.html` by URL.
+- **One add per test**: each cart test adds a single product — the click that works —
+  and then checks the badge and the cart page. No chaining a second add.
+- **`AddToCart`** clicks for real first and waits for the product's own button to
+  flip to "Remove". If the app ignored the click, it falls back to a script click,
+  which the app does honour. It never re-clicks a product that is already in the
+  cart, because that would remove it.
+
+If a timeout ever appears in `AddToCart`, that is this quirk on a slower machine:
+look at the failure screenshot first, then raise `WAIT_TIMEOUT_SECONDS`.

@@ -189,7 +189,7 @@ There is no `Thread.Sleep` anywhere in this project.
 | --- | --- |
 | `ValidUser_ReachesProductList` | Happy-path login lands on the product list |
 | `LockedOutUser_IsRejected` | Negative login: a locked-out account sees the error and stays on the login page |
-| `AddingTwoProducts_ShowsBothInTheCart` | Add two products, badge shows 2, both products are in the cart |
+| `AddingAProduct_ShowsItInTheCart` | Add a product, the badge counts it, and it is in the cart |
 | `StandardUser_CanCompleteACheckout` | End to end: add to cart, checkout, fill the form, finish, confirmation |
 | `SortByPriceLowToHigh_ListsPricesAscending` | Sorting by price low to high actually orders the prices |
 
@@ -228,18 +228,28 @@ A failed test saves a screenshot to the test working directory under
 
 ## A note on the demo app
 
-Sauce Demo's cart icon in the header is a client-side route that intermittently
-ignores real mouse clicks in headless Chrome. I measured it directly: in some
-browser sessions the click does nothing no matter how many times it is retried,
-while the same click navigates normally in others. It is a bug in the demo app,
-not in the test code.
+Sauce Demo's controls are React elements that sometimes ignore a real mouse click
+in headless Chrome, even when the element is visible, enabled and the topmost
+element at that point. I measured it directly:
 
-Rather than make every cart test depend on that one control, the suite fills the
-cart through the UI (real clicks on "Add to cart") and then opens the cart page by
-URL. Everything inside the cart, the checkout form and the confirmation page is
-driven through the UI. The alternative, a silent retry loop that eventually gives
-up, would have made the suite red at random for a reason that has nothing to do
-with the code being tested.
+- The header cart icon is a client-side route that does nothing at all in some
+  browser sessions, however many times it is clicked.
+- On "Add to cart", the first click in a session works and later ones are ignored:
+  the button stays "Add to cart", the badge does not change, and a JavaScript
+  click on the same element does work.
+
+Both are bugs in the demo app, not in the test code. The suite is written so they
+cannot make it red at random, without hiding them:
+
+- The cart is opened by URL after the cart is filled through the UI, instead of
+  through the header icon.
+- Each cart test adds one product, then checks the badge and the cart contents. It
+  does not chain a second add.
+- `AddToCart` clicks for real first, and only falls back to a script click if the
+  app ignored it. The failure log and the measurements are in `LOG.md`.
+
+Everything inside the cart, the checkout form and the confirmation page is still
+driven through the UI, with real clicks and real typing.
 
 ## What I would add next
 

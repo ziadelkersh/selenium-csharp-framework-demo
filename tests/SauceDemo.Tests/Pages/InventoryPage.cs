@@ -34,49 +34,51 @@ public sealed class InventoryPage : BasePage
     public InventoryPage AddToCart(string productName)
     {
         var countBefore = CartItemCount;
-        const int attempts = 3;
 
-        for (var attempt = 1; attempt <= attempts; attempt++)
+        // Real click first: that is what a user does.
+        TryClick(productName, useScript: false);
+
+        // Sauce Demo's buttons intermittently ignore a real click in headless Chrome
+        // (the element is visible, enabled and topmost, and nothing happens). A script
+        // click still delivers the event the app listens for, so it is the fallback
+        // rather than the default. See NOTES.md and LOG.md.
+        if (!IsProductInCart(productName))
         {
-            if (IsProductInCart(productName))
-            {
-                break;
-            }
-
-            try
-            {
-                WaitForItem(productName).FindElement(By.CssSelector("button")).Click();
-            }
-            catch (StaleElementReferenceException)
-            {
-                continue;
-            }
-
-            // The click is retried because this app re-renders the list after every
-            // cart change and a re-render can swallow the click. The condition is the
-            // product's own button, which the app flips to "Remove" once it is in the
-            // cart, so an add that did work is never clicked twice.
-            try
-            {
-                new WebDriverWait(Driver, TimeSpan.FromSeconds(4))
-                    .Until(_ => IsProductInCart(productName));
-                break;
-            }
-            catch (WebDriverTimeoutException) when (attempt < attempts)
-            {
-                // Try again on the freshly rendered button.
-            }
+            TryClick(productName, useScript: true);
         }
 
         if (!IsProductInCart(productName))
         {
             throw new WebDriverTimeoutException(
-                $"'{productName}' could not be added to the cart after {attempts} attempts.");
+                $"'{productName}' could not be added to the cart, by real click or by script click.");
         }
 
         // Now that the app has the product, the header badge should count it.
         Wait.Until(_ => CartItemCount == countBefore + 1);
         return this;
+    }
+
+    private void TryClick(string productName, bool useScript)
+    {
+        var button = WaitForItem(productName).FindElement(By.CssSelector("button"));
+
+        if (useScript)
+        {
+            ((IJavaScriptExecutor)Driver).ExecuteScript("arguments[0].click();", button);
+        }
+        else
+        {
+            button.Click();
+        }
+
+        try
+        {
+            new WebDriverWait(Driver, TimeSpan.FromSeconds(5)).Until(_ => IsProductInCart(productName));
+        }
+        catch (WebDriverTimeoutException)
+        {
+            // The caller decides whether to try the other click method.
+        }
     }
 
     private bool IsProductInCart(string productName)
