@@ -226,16 +226,6 @@ dotnet test --filter TestCategory=Checkout
 A failed test saves a screenshot to the test working directory under
 `screenshots/` and attaches it to the test result.
 
-## Continuous integration
-
-`.github/workflows/ci.yml` runs on every push to `main`, on every pull request
-and on demand:
-
-1. restore, build in Release
-2. run the suite headless on Chrome (preinstalled on the runner)
-3. upload `TestResults/` (the `.trx` file) and any failure screenshots as a
-   build artefact, even when the run fails
-
 ## A note on the demo app
 
 Sauce Demo's cart icon in the header is a client-side route that intermittently
