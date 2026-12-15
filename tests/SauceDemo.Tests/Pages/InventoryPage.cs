@@ -34,13 +34,74 @@ public sealed class InventoryPage : BasePage
     public InventoryPage AddToCart(string productName)
     {
         var countBefore = CartItemCount;
+        const int attempts = 3;
 
-        WaitForItem(productName).FindElement(By.CssSelector("button")).Click();
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            if (IsProductInCart(productName))
+            {
+                break;
+            }
 
-        // Wait for the badge to actually count this product, so the caller can
-        // assert on the badge without racing the app's re-render.
+            try
+            {
+                WaitForItem(productName).FindElement(By.CssSelector("button")).Click();
+            }
+            catch (StaleElementReferenceException)
+            {
+                continue;
+            }
+
+            // The click is retried because this app re-renders the list after every
+            // cart change and a re-render can swallow the click. The condition is the
+            // product's own button, which the app flips to "Remove" once it is in the
+            // cart, so an add that did work is never clicked twice.
+            try
+            {
+                new WebDriverWait(Driver, TimeSpan.FromSeconds(4))
+                    .Until(_ => IsProductInCart(productName));
+                break;
+            }
+            catch (WebDriverTimeoutException) when (attempt < attempts)
+            {
+                // Try again on the freshly rendered button.
+            }
+        }
+
+        if (!IsProductInCart(productName))
+        {
+            throw new WebDriverTimeoutException(
+                $"'{productName}' could not be added to the cart after {attempts} attempts.");
+        }
+
+        // Now that the app has the product, the header badge should count it.
         Wait.Until(_ => CartItemCount == countBefore + 1);
         return this;
+    }
+
+    private bool IsProductInCart(string productName)
+    {
+        try
+        {
+            var item = Driver.FindElements(Items)
+                .FirstOrDefault(candidate => candidate.FindElement(ItemNames).Text.Trim() == productName);
+
+            if (item is null)
+            {
+                return false;
+            }
+
+            var button = item.FindElement(By.CssSelector("button"));
+            return button.Text.Trim().Equals("Remove", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (NoSuchElementException)
+        {
+            return false;
+        }
+        catch (StaleElementReferenceException)
+        {
+            return false;
+        }
     }
 
     public InventoryPage SortBy(string visibleOption)
